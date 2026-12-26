@@ -1,0 +1,7 @@
+{"timestamp": "2026-12-19T00:55:51.467386+00:00", "event": "session_start", "model": "Qwen4", "stage": "gui", "path_user_bin": true, "message_count": 0, "session": "748c5df59ee74266b2b57c55e1e40c0b"}
+{"timestamp": "2026-12-19T00:55:51.487398+00:00", "event": "turn_start", "model": "Qwen4", "turn": "16f66932d3f046679e1c71673e1b4d78", "message_count": 0, "session": "748c5df59ee74266b2b57c55e1e40c0b"}
+{"timestamp": "2026-12-19T00:55:51.550279+00:00", "event": "model_start", "model": "Qwen4", "turn": "16f66932d3f046679e1c71673e1b4d78", "step": 1, "input_tokens": 3038, "context": 80000, "session": "748c5df59ee74266b2b57c55e1e40c0b"}
+{"timestamp": "2026-12-19T00:56:06.555418+00:00", "event": "waiting", "model": "Qwen4", "turn": "16f66932d3f046679e1c71673e1b4d78", "stage": "model", "elapsed_ms": 15000, "session": "748c5df59ee74266b2b57c55e1e40c0b"}
+{"timestamp": "2026-12-19T00:56:13.054232+00:00", "event": "model_end", "model": "Qwen4", "turn": "16f66932d3f046679e1c71673e1b4d78", "step": 1, "finish_reason": "stop", "input_tokens": 3038, "output_tokens": 73, "elapsed_ms": 21504, "session": "748c5df59ee74266b2b57c55e1e40c0b"}
+{"timestamp": "2026-12-19T00:56:13.060852+00:00", "event": "turn_end", "model": "Qwen4", "turn": "16f66932d3f046679e1c71673e1b4d78", "status": "completed", "elapsed_ms": 21573, "session": "748c5df59ee74266b2b57c55e1e40c0b"}
+{"timestamp": "2026-12-19T09:18:59.615632+00:00", "event": "session_start", "model": "Qwen4", "stage": "gui", "path_user_bin": true, "message_count": 2, "session": "748c5df59ee74266b2b57c55e1e40c0b"}

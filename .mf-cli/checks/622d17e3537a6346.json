@@ -1,0 +1,11 @@
+{
+  "model": "Orinth-u",
+  "passed": true,
+  "finish_reason": "tool_calls",
+  "profile": {
+    "context": 80000,
+    "output": 4096,
+    "temperature": 0.8,
+    "thinking": false
+  }
+}

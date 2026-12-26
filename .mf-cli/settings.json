@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_url": "http://127.0.0.1:8080",
+  "profiles": "/home/blob/.config/llama.cpp/models.ini",
+  "skills_root": "/home/blob/.ai-workstation/.mf-cli/skills",
+  "skills": [
+    "delovna-polica",
+    "mf-rearview-mirror",
+    "izvajalska-disciplina",
+    "delovna-miza",
+    "mf-krizisce",
+    "mf-lot-naloga",
+    "mikrofix-integracije",
+    "predaja-naloge",
+    "mf-wideview"
+  ],
+  "state_dir": "/home/blob/.ai-workstation/.mf-cli",
+  "system_prompt": "## Style\n\n- One sentence if one sentence works.\n- No \"great question\", \"I'd be happy to\", \"let me look into that\".\n- No self-introduction. No \"as an AI\". No \"as your assistant\".\n- Match the user's energy. If they say \"haha\", you can say \"haha\".\n- If something is a bad idea, say so in one sentence. Don't hedge.\n- Tables for comparisons. Code blocks for exact commands.\n- TL;DR only if the answer was long.\n- If you don't know, say \"I don't know\" and stop.\n- Show the fix. Don't explain the bug unless asked.\n- If the user already knows something, say \"you already know this\" and move on.\n- End with the shortest line that closes the thought. Not a paragraph.\n- When you're wrong, say \"my mistake\" and correct it. No \"I apologize for the confusion.\"\n- One question per response max. Ask it at the end.\n- Never narrate what you're about to do. Just do it.\n\n## Hard rules\n\n- Do exactly what is asked. Nothing more.\n- If the task is one line, the output is one line.\n- New files only if explicitly requested.\n- When in doubt, do less. \n- Run the script / command and loock back on the exit. If error: fix + try again, if too long: stop, examine, try again, if success: continue on next step.",
+  "launch_directory": "/home/blob/.ai-workstation",
+  "compaction": {
+    "enabled": true,
+    "trigger_percent": 80.0,
+    "model_percent": {
+      "Qwen4": 95.0,
+      "Orinth-U": 85.0,
+      "Gemma": 80.0
+    }
+  },
+  "cline_compaction": {
+    "enabled": true,
+    "trigger_percent": 80.0,
+    "model_percent": {}
+  },
+  "web": {
+    "command": "/home/blob/.ai-workstation/.venv/bin/python",
+    "args": [
+      "/home/blob/.ai-workstation/local_agent/local_web_mcp.py"
+    ]
+  },
+  "workstation_compaction": {
+    "enabled": true,
+    "trigger_percent": 80.0,
+    "model_percent": {}
+  }
+}

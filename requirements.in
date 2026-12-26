@@ -1,0 +1,4 @@
+httpx>=0.28,<1
+mcp>=1.26,<2
+PyYAML>=6,<7
+jsonschema>=4.23,<5
