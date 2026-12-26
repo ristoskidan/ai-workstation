@@ -1,5 +1,0 @@
-#!/usr/bin/env python3
-"""MF-CLI entry point."""
-from local_agent.cli import main
-
-raise SystemExit(main())
