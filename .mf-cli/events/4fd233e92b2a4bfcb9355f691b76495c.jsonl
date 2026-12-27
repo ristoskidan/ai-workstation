@@ -1,2 +1,0 @@
-{"timestamp": "2026-12-20T05:29:30.453500+00:00", "event": "session_start", "model": "Orinth-U", "stage": "gui", "path_user_bin": true, "message_count": 0, "session": "4fd233e92b2a4bfcb9355f691b76495c"}
-{"timestamp": "2026-12-20T05:29:40.080359+00:00", "event": "session_end", "model": "Orinth-U", "stage": "gui_shutdown", "status": "closed", "session": "4fd233e92b2a4bfcb9355f691b76495c"}

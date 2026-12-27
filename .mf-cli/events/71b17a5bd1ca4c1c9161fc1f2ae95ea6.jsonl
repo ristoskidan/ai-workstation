@@ -1,2 +1,0 @@
-{"timestamp": "2026-12-19T09:25:05.956981+00:00", "event": "session_start", "model": "Qwen4", "stage": "gui", "path_user_bin": true, "message_count": 0, "session": "71b17a5bd1ca4c1c9161fc1f2ae95ea6"}
-{"timestamp": "2026-12-19T09:44:38.318467+00:00", "event": "session_end", "model": "Qwen4", "stage": "gui_shutdown", "status": "closed", "session": "71b17a5bd1ca4c1c9161fc1f2ae95ea6"}
