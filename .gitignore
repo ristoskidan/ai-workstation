@@ -6,3 +6,15 @@ tmp/
 .mf-cli/sessions/
 mfcli
 docs/UX_RESEARCH_2026-11-22.md
+
+# Runtime state
+.mf-cli/events/
+.mf-cli/locks/
+.mf-cli/superior/
+.mf-cli/.model-lifecycle.lock
+.mf-cli/.settings.json.lock
+.mf-cli/superior/.storage.lock
+
+# Local backups
+*.bak.*
+mfcli.bak.*
