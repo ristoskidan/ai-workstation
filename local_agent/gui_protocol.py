@@ -168,20 +168,17 @@ class GuiProtocol:
         self._init_backend()
     
     def _init_backend(self):
-        """Initialize backend against the detected llama-server."""
-        # Start with the configured base_url or the default
-        base_url = self.config.get('base_url') or 'http://127.0.0.1:8080'
-
-        # If port auto-detection is enabled, try to find an active llama-server
+        """Initialize backend with automatic port detection."""
+        # Use already loaded self.config to get base_url
+        base_url = self.config.get('base_url', 'http://127.0.0.1:11434')
+        
+        # Override with GUI port selector if enabled
         gui_config = self.config.get('gui', {})
-        if gui_config.get('port_selector_enabled', False):
-            active_port = get_preferred_port()
-            if active_port:
-                base_url = f"http://127.0.0.1:{active_port}"
-
-        # Update the config so the Backend instance uses the correctly discovered URL
-        self.config['base_url'] = base_url.rstrip('/')
-
+        if gui_config.get('port_selector_enabled', True):
+            preferred_port = get_preferred_port()
+            if preferred_port:
+                base_url = f"http://127.0.0.1:{preferred_port}"
+        
         # Initialize backend with the determined base_url
         self.backend = Backend(self.config)
 
@@ -286,17 +283,16 @@ class GuiProtocol:
         return cwd
 
     def _loaded_model(self) -> str | None:
-        # Ferro follows the Ollama-router contract and exposes a model as available
-        # the moment it is present in its /v1/models list; it never emits a transient
-        # load 'status' value, so the old `== 'loaded'` filter always missed it.
-        # Here "loaded" == "ferro lists it". Empty list -> nothing to run (None).
-        present = [item['id'] for item in self.models if isinstance(item.get('id'), str)]
-        return present[0] if present else None
+        loaded = [item['id'] for item in self.models
+                  if item.get('status', {}).get('value') == 'loaded']
+        if loaded:
+            return loaded[0]
+        if self.models:
+            return self.models[0].get('id')
+        return None
 
     def _model_rows(self) -> list[dict]:
-        # Same rule on the wire: a model ferro lists is loaded/available, so it is shown
-        # as active instead of "na disku" / unknown (the pre-relocation false-negative).
-        return [{'id': item['id'], 'status': 'loaded'}
+        return [{'id': item.get('id'), 'status': item.get('status', {}).get('value', 'unknown')}
                 for item in self.models if isinstance(item.get('id'), str)]
 
     def _sessions(self) -> list[dict]:

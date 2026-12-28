@@ -4,17 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 from pathlib import Path
 import uuid
 
 from PySide6.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, Signal
 
-# APP_ROOT is the project root that also owns local_agent/, the private worker entrypoint
-# `mfcli`, and the launch venv. Derive it from this file (it lives in mf_cli_gui/) so workstation
-# never drifts onto a missing ~/.local/share/mf-cli/.venv or an old ~/.mf-cli/mfcli after a move.
-APP_ROOT = Path(__file__).resolve().parent.parent
-BACKEND_PYTHON = APP_ROOT / '.venv' / 'bin' / 'python'
-MF_CLI_ENTRY = APP_ROOT / 'mfcli'  # worker entrypoint (executable; backed up before this change)
+HOME = Path.home()
+BACKEND_PYTHON = Path(sys.executable)
+MF_CLI_ENTRY = HOME / 'mf-cli/mfcli'
 
 
 class ProtocolClient(QObject):
@@ -54,17 +52,12 @@ class ProtocolClient(QObject):
         self._kill_timer.stop()
         environment = QProcessEnvironment.systemEnvironment()
         existing = environment.value('PATH', '')
-        paths = [str(Path(APP_ROOT).parent / '.local/bin'), *existing.split(os.pathsep),
+        paths = [str(HOME / '.local/bin'), *existing.split(os.pathsep),
                  '/usr/local/bin', '/usr/bin', '/bin']
         environment.insert('PATH', os.pathsep.join(dict.fromkeys(p for p in paths if p)))
-        # The worker entrypoint imports `from local_agent.cli import main`, so the project root
-        # must be importable; also inherit any existing PYTHONPATH.
-        environment.insert('PYTHONPATH', str(APP_ROOT) + os.pathsep + environment.value('PYTHONPATH', ''))
         environment.insert('PYTHONUNBUFFERED', '1')
         self.process.setProcessEnvironment(environment)
-        # HOME-equivalent is the real user root (APP_ROOT.parent = ~/.ai-workstation's parent);
-        # the worker itself resolves config/skills via absolute paths in settings.json + PYTHONPATH.
-        self.process.setWorkingDirectory(str(Path(APP_ROOT).parent))
+        self.process.setWorkingDirectory(str(HOME))
         self.process.start(str(BACKEND_PYTHON), ['-u', str(MF_CLI_ENTRY), '--gui-protocol'])
         return True
 

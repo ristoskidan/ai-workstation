@@ -7,7 +7,7 @@ from pathlib import Path
 
 import httpx
 
-from .settings import atomic_json
+from .settings import atomic_json, profile
 from .diagnostics import ApiError
 
 
@@ -51,7 +51,7 @@ class Backend:
                 target = next((item for item in models if item.get('id') == alias), None)
                 if target is None:
                     raise ValueError('Model ni na seznamu routerja.')
-                state = target.get('status', {}).get('value', 'unknown')
+                state = target.get('status', {}).get('value', 'loaded')
                 if state in ('loading', 'unloading'):
                     await asyncio.sleep(1)
                     continue
@@ -70,18 +70,8 @@ class Backend:
             except httpx.TransportError:
                 await asyncio.sleep(1)
 
-    async def limits(self, alias: str) -> dict:
-        try:
-            resp = await self.request('GET', '/props', params={'model': alias}, timeout=5)
-            prop_data = resp.get('default_generation_settings', {})
-            return {
-                'context': prop_data.get('n_ctx', 4096),
-                'output': prop_data.get('n_predict', 4096),
-                'temperature': float(prop_data.get('temp', 0.8)),
-                'thinking': {'on': True, 'off': False, 'auto': None}.get(prop_data.get('reasoning'), False)
-            }
-        except Exception:
-            return {'context': 4096, 'output': 4096, 'temperature': 0.8, 'thinking': False}
+    def limits(self, alias: str) -> dict:
+        return profile(Path(self.config['profiles']).expanduser(), alias)
 
     @staticmethod
     def _chat_payload(alias: str, messages: list, tools: list, thinking=False) -> dict:
@@ -92,7 +82,7 @@ class Backend:
         return payload
 
     async def budget(self, alias: str, messages: list, tools: list, *, enforce=True, output_tokens=None) -> dict:
-        limits = await self.limits(alias)
+        limits = self.limits(alias)
         if output_tokens is not None:
             limits['output'] = output_tokens
         counting_messages = list(messages)
@@ -176,7 +166,7 @@ class Backend:
 
     async def complete(self, alias: str, messages: list, tools: list, max_tokens: int | None = None,
                        progress=None, thinking=None, *, retry_transport=True):
-        limits = await self.limits(alias)
+        limits = self.limits(alias)
         if thinking is None:
             thinking = limits.get("thinking", False)
         payload = {
@@ -269,7 +259,7 @@ class Backend:
             except (ValueError, KeyError, TypeError):
                 ok = False
         result = {'model': alias, 'passed': ok, 'finish_reason': finish,
-                  'profile': await self.limits(alias)}
+                  'profile': self.limits(alias)}
         state = Path(self.config['state_dir']).expanduser()
         fingerprint = hashlib.sha256(alias.encode()).hexdigest()[:16]
         atomic_json(state / 'checks' / (fingerprint + '.json'), result)

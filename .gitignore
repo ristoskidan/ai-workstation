@@ -18,3 +18,9 @@ docs/UX_RESEARCH_2026-11-22.md
 # Local backups
 *.bak.*
 mfcli.bak.*
+
+# Python
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/

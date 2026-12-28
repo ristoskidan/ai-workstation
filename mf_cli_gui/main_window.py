@@ -9,12 +9,6 @@ import os
 import re
 from pathlib import Path
 
-# Project root = the parent of this file's parent (mf_cli_gui/) -> .ai-workstation/.
-# The runtime state dir (.mf-cli) lives inside it, so the whole setup is self-contained.
-WORKSTATION_ROOT = Path(__file__).resolve().parent.parent.parent
-# Fallback cwd that means "the user's home" (kept as the real OS home).
-HOME = Path.home()
-
 from PySide6.QtCore import QIODevice, QProcess, QSaveFile, QPoint, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QFontDatabase, QFontMetrics, QIcon, QKeySequence, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
@@ -1189,6 +1183,14 @@ class MFCLIWindow(QMainWindow):
         if not self.session_id:
             return False
         phrase = ' '.join(text.casefold().strip().rstrip('.!?').replace(',', ' ').split())
+        phrase = phrase.removeprefix('prosim ').removesuffix(' prosim')
+        if self.session_cwd == Path('/mnt/ollama-models/Android-GAME') and re.fullmatch(
+            r'(?:začni|zacni|zaženi|zazeni) (?:[sz] )?(?:izvajanjem )?p00'
+            r'(?: (?:me )?(?:obvesti|sporoči|sporoci) ko (?:je|bo) t0 izpolnjen'
+            r'(?: in (?:počakaj|pocakaj) na mojo odobritev za p01)?)?', phrase
+        ):
+            self._run_development_command('start')
+            return True
         stop = re.fullmatch(r'(?:ustavi|prekini)(?: (?:delo|opravilo|izvajanje))?', phrase)
         progress = re.fullmatch(
             r'(?:kako napreduje(?: (?:razvoj|delo|opravilo))?|'
@@ -1260,7 +1262,7 @@ class MFCLIWindow(QMainWindow):
                 self._send_turn(raw)
         except Exception as error:
             try:
-                log_failure(WORKSTATION_ROOT / '.mf-cli', error, session=self.session_id,
+                log_failure(Path.home() / '.mf-cli', error, session=self.session_id,
                             stage='gui_submit', model=self.selected_model)
             except Exception:
                 pass
@@ -1301,6 +1303,144 @@ class MFCLIWindow(QMainWindow):
             self._set_pipeline_status('request', 'error', 'Ni poslano')
             self._set_pipeline_status('runner', 'error', 'Ni dosegljiv')
 
+    def _save_development_state(self, state):
+        path = Path.home() / '.mf-cli' / 'beyond-window-development.json'
+        file = QSaveFile(str(path))
+        data = json.dumps(state, ensure_ascii=False).encode()
+        if not file.open(QIODevice.OpenModeFlag.WriteOnly):
+            raise OSError(file.errorString())
+        if file.write(data) != len(data) or not file.commit():
+            raise OSError(file.errorString())
+
+    def _run_development_command(self, action):
+        project = Path('/mnt/ollama-models/Android-GAME')
+        if not self.session_id or self.session_cwd != project:
+            self.show_status(f'Odpri namensko sejo v {project}.')
+            return
+        path = Path.home() / '.mf-cli' / 'beyond-window-development.json'
+        saved = json.loads(path.read_text()) if path.exists() else {}
+        if saved and saved['session'] != self.session_id:
+            self.show_status(f"Orkestrator je vezan na sejo {saved['session']}. Odpri jo z /resume.")
+            return
+        if action == 'stop':
+            process = getattr(self, '_development_process', None)
+            if process is not None:
+                self._save_development_state({**saved, 'status': 'Ustavljeno'})
+                process.kill()
+            else:
+                self.show_status('Razvojni izvajalnik trenutno ne dela.')
+            return
+        if action == 'status':
+            status = saved.get('status', 'Seja še ni povezana')
+            if status == 'V teku' and getattr(self, '_development_process', None) is None:
+                status = 'Prekinjeno. /development resume ponovi nedokončani bralni popis.'
+            TextDialog('Beyond the Window · Razvoj',
+                       f"{status}\n\n{saved.get('report', '')}", self).exec()
+            return
+        if action not in ('start', 'resume'):
+            self.show_status('Uporabi /development start, stop, resume ali status.')
+            return
+        if action == 'resume' and saved.get('status', '').startswith('P00 · Pregled končan'):
+            self._run_development_command('status')
+            return
+        if action == 'resume' and not saved:
+            self.show_status('Poveži sejo z /development start.')
+            return
+        if getattr(self, '_p00_process', None) is not None:
+            self.show_status('Pregled P00 že poteka.')
+            return
+        self._check_beyond_window_p00(inventory=True, development={
+            **saved, 'session': self.session_id, 'phase': 'P00',
+            'task': 'toolchain-inventory', 'status': 'V teku',
+        })
+
+    def _check_beyond_window_p00(self, *, inventory=False, development=None):
+        project = Path('/mnt/ollama-models/Android-GAME')
+        if (self.session_cwd or self.selected_cwd).resolve() != project:
+            self.show_status(f'Za pregled P00 odpri delovno mapo {project}.')
+            return
+        if getattr(self, '_p00_process', None) is not None:
+            self.show_status('Pregled P00 že poteka.')
+            return
+        entry = Path('/mnt/ollama-models/btw-orchestrator.sDZUiV/project_queue.py')
+        if not entry.is_file():
+            self.show_status(f'Orkestrator ni dosegljiv: {entry}', 0)
+            return
+        if development is not None:
+            self._save_development_state(development)
+        process = QProcess(self)
+        self._p00_process = process
+        if development is not None:
+            self._development_process = process
+        timeout = QTimer(process)
+        timeout.setSingleShot(True)
+        timeout.timeout.connect(process.kill)
+
+        def finish(error=None):
+            if self._p00_process is not process:
+                return
+            timeout.stop()
+            self._p00_process = None
+            stdout = bytes(process.readAllStandardOutput()).decode(errors='replace')
+            stderr = bytes(process.readAllStandardError()).decode(errors='replace')
+            status = process.exitCode()
+            if error or process.exitStatus() != QProcess.ExitStatus.NormalExit or status:
+                report = f'Pregled ni uspel (izhodna koda {status}).\n{error or stderr}'
+            else:
+                try:
+                    result = json.loads(stdout)
+                    phase = result['tasks'][0]
+                    blockers = '\n'.join(f'• {item}' for item in result['blockers'])
+                    if inventory:
+                        command_results = '\n\n'.join(
+                            f"{label} · izhodna koda {item['exit_code'] if item['exit_code'] is not None else 'ni zagnan'}\n"
+                            f"{' '.join(item['command'])}\n{item['stdout']}{item['stderr']}"
+                            for label, item in result['inventory'].items()
+                        )
+                        labels = {'BLOCKED': 'Blokirano', 'DETECTED': 'Zaznano',
+                                  'PENDING_EVIDENCE': 'Čaka na dokaz', 'NOT_RUN': 'Ni izvedeno'}
+                        gates = '\n'.join(f"{name} · {labels.get(value, value)}"
+                                          for name, value in result['t0_checks'].items())
+                        blockers += '\n\nMerila T0\n' + gates + '\n\n' + command_results
+                    report = (f"Delovna mapa {result['project']}\n"
+                              f"Naslednji kandidat {result['next_candidate']}\n"
+                              f"Faz v vrsti {len(result['tasks'])}\n"
+                              f"P00 še ni sprejet. Produkcijski zagon ni pripravljen.\n\n"
+                              f"{blockers}\n\n"
+                              f"Obseg P00\n{phase['scope'] if 'scope' in phase else phase['implement']}\n\n"
+                              f"Sprejemna merila\n{phase['acceptance']}\n\n"
+                              f"Izhodna koda orkestratorja {status}")
+                except (ValueError, KeyError, IndexError, TypeError):
+                    report = 'Orkestrator ni vrnil veljavnega poročila P00.'
+            process.deleteLater()
+            if development is not None:
+                self._development_process = None
+                path = Path.home() / '.mf-cli' / 'beyond-window-development.json'
+                current = json.loads(path.read_text())
+                if current['status'] == 'Ustavljeno':
+                    self.show_status('Razvojni popis je ustavljen.')
+                    return
+                self._save_development_state({
+                    **development,
+                    'status': 'P00 · Pregled končan, faza še ni sprejeta' if not error and
+                              process.exitStatus() == QProcess.ExitStatus.NormalExit and not status
+                              else 'Prekinjeno ali neuspešno',
+                    'report': report,
+                })
+                if self.session_id != development['session'] or self.closing:
+                    return
+            TextDialog('Beyond the Window · Pregled P00', report, self).exec()
+
+        process.finished.connect(lambda _code, _status: finish())
+        process.errorOccurred.connect(
+            lambda error: finish(process.errorString())
+            if error == QProcess.ProcessError.FailedToStart else None)
+        process.setWorkingDirectory(str(project))
+        timeout.start(30000)
+        mode = '--p00-inventory' if inventory else '--dry-run'
+        process.start('/usr/bin/python3', [str(entry), '--project', str(project), mode])
+        self.show_status('Izvajam popis P00 …' if inventory else 'Preverjam P00 v načinu suhega teka …')
+
     def _run_slash_command(self, text: str):
         command, _, argument = text.strip().partition(' ')
         argument = argument.strip()
@@ -1316,6 +1456,13 @@ class MFCLIWindow(QMainWindow):
                 self.model_combo.showPopup()
         elif command == '/skills':
             self.send_command('skills.list')
+        elif command == '/development':
+            self._run_development_command(argument or 'status')
+        elif command == '/p00':
+            if argument not in ('', 'run'):
+                self.show_status('Uporabi /p00 ali /p00 run.')
+            else:
+                self._check_beyond_window_p00(inventory=argument == 'run')
         elif command == '/context':
             self.refresh_context()
         elif command == '/goal':
@@ -2784,7 +2931,7 @@ class MFCLIWindow(QMainWindow):
         self._show_local_diagnostics()
 
     def _show_local_diagnostics(self):
-        state = WORKSTATION_ROOT / '.mf-cli'
+        state = Path.home() / '.mf-cli'
         settings_path = state / 'settings.json'
         try:
             settings = json.loads(settings_path.read_text(encoding='utf-8'))
@@ -2928,6 +3075,12 @@ Ustavi prekine trenutno opravilo. Počisti vrsto odstrani čakajoče pozive.'''
             self.reconnect_button.show()
 
     def closeEvent(self, event: QCloseEvent):
+        development = getattr(self, '_development_process', None)
+        if development is not None:
+            path = Path.home() / '.mf-cli' / 'beyond-window-development.json'
+            state = json.loads(path.read_text())
+            self._save_development_state({**state, 'status': 'Ustavljeno'})
+            development.kill()
         if self.client.process.state() == QProcess.ProcessState.Running:
             if self.busy or self.jobs:
                 answer = QMessageBox.question(

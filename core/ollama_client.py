@@ -7,12 +7,31 @@ from urllib.parse import urlsplit
 from local_agent.settings import CONFIG
 
 DEFAULT_MODEL = "gguf-qwen3-5-9b-q5-k-m"
-DEFAULT_URL = "http://127.0.0.1:8080"
+DEFAULT_URL = "http://127.0.0.1:11434"
 
+
+def _get_discovered_model(url):
+    try:
+        conn = http.client.HTTPConnection(url.hostname, url.port or 80, timeout=5)
+        conn.request("GET", url.path.rstrip("/") + "/models")
+        resp = conn.getresponse()
+        if resp.status == 200:
+            data = json.load(resp.read())
+            models = data.get("data", [])
+            if models:
+                return models[0].get("id")
+        conn.close()
+    except Exception:
+        pass
+    return None
 
 def chat(messages, system=None, *, model=DEFAULT_MODEL):
     url = urlsplit(json.loads(CONFIG.read_text()).get("base_url", DEFAULT_URL)
                    if CONFIG.is_file() else DEFAULT_URL)
+    
+    if model == DEFAULT_MODEL:
+        model = _get_discovered_model(url) or DEFAULT_MODEL
+
     if (url.scheme != "http" or url.hostname not in ("localhost", "127.0.0.1", "::1")
             or url.username is not None or url.password is not None):
         raise ValueError("llama.cpp mora biti na lokalnem naslovu HTTP.")

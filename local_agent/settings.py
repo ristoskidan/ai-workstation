@@ -4,19 +4,23 @@ import configparser
 import json
 import math
 import os
-import sys
 from pathlib import Path
 import tempfile
 import fcntl
 import hashlib
 from contextlib import contextmanager
 
-# Project root = the parent of this file's parent (local_agent/) -> .ai-workstation/.
-# The runtime state dir (.mf-cli) lives inside it, so the whole setup is self-contained.
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-HOME = PROJECT_ROOT
+HOME = Path.home()
 CONFIG = HOME / '.mf-cli/settings.json'
 STATE = HOME / '.mf-cli'
+
+# Fallback for workstation installation
+if not CONFIG.exists():
+    WORKSTATION_CONFIG = HOME / '.ai-workstation/.mf-cli/settings.json'
+    if WORKSTATION_CONFIG.exists():
+        CONFIG = WORKSTATION_CONFIG
+        STATE = HOME / '.ai-workstation/.mf-cli'
+
 SKILLS_ROOT = STATE / 'skills'
 SYSTEM_PATHS = ('/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/sbin', '/bin')
 SKILLS = (
@@ -70,12 +74,13 @@ def atomic_json(path: Path, value: dict, *, max_bytes=None) -> None:
 
 def defaults() -> dict:
     return {
-        'version': 1, 'base_url': 'http://127.0.0.1:8080',
+        'version': 1, 'base_url': 'http://127.0.0.1:11434',
+        'profiles': str(HOME / '.config/llama.cpp/models.ini'),
         'skills_root': str(SKILLS_ROOT), 'skills': list(SKILLS),
         'state_dir': str(STATE), 'system_prompt': PROMPT, 'launch_directory': str(HOME),
         'compaction': {'enabled': True, 'trigger_percent': 80.0, 'model_percent': {}},
-        'workstation_compaction': {'enabled': True, 'trigger_percent': 80.0, 'model_percent': {}},
-        'web': {'command': str(HOME / '.venv/bin/python'),
+        'cline_compaction': {'enabled': True, 'trigger_percent': 80.0, 'model_percent': {}},
+        'web': {'command': str(HOME / '.local/share/mf-cli/.venv/bin/python'),
                 'args': [str(Path(__file__).resolve().with_name('local_web_mcp.py'))]},
     }
 
@@ -103,8 +108,8 @@ def load_settings(path: Path = CONFIG) -> dict:
         raise ValueError('Manjkajo sistemska navodila.')
     value.setdefault('compaction', defaults()['compaction'])
     validate_compaction(value['compaction'])
-    value.setdefault('workstation_compaction', defaults()['workstation_compaction'])
-    validate_compaction(value['workstation_compaction'])
+    value.setdefault('cline_compaction', defaults()['cline_compaction'])
+    validate_compaction(value['cline_compaction'])
     from urllib.parse import urlparse
     url = urlparse(value['base_url'])
     if url.scheme != 'http' or url.hostname not in ('localhost', '127.0.0.1', '::1'):
@@ -156,7 +161,7 @@ def config_digest(path: Path) -> str:
 
 
 def set_compaction(path: Path, alias: str, *, percent=None, enabled=None,
-                   launch_directory=None, expected_digest=None, workstation_percent=None, workstation_enabled=None) -> dict:
+                   launch_directory=None, expected_digest=None, cline_percent=None, cline_enabled=None) -> dict:
     with config_lock(path):
         value = load_settings(path)
         if expected_digest is not None and config_digest(path) != expected_digest:
@@ -171,11 +176,11 @@ def set_compaction(path: Path, alias: str, *, percent=None, enabled=None,
                 raise ValueError('Delovna mapa MF-CLI ne obstaja.')
             value['launch_directory'] = str(directory.resolve())
         validate_compaction(value['compaction'])
-        if workstation_percent is not None:
-            value['workstation_compaction']['model_percent'][alias] = valid_percent(workstation_percent)
-        if workstation_enabled is not None:
-            value['workstation_compaction']['enabled'] = workstation_enabled
-        validate_compaction(value['workstation_compaction'])
+        if cline_percent is not None:
+            value['cline_compaction']['model_percent'][alias] = valid_percent(cline_percent)
+        if cline_enabled is not None:
+            value['cline_compaction']['enabled'] = cline_enabled
+        validate_compaction(value['cline_compaction'])
         atomic_json(path, value)
         return value['compaction']
 
@@ -199,3 +204,19 @@ def set_system_prompt(path: Path, prompt: str, *, expected_digest: str) -> dict:
         return load_settings(path)
 
 
+def profile(path: Path, alias: str) -> dict:
+    ini = configparser.ConfigParser(interpolation=None)
+    ini.read_string('[router]\n' + path.read_text())
+    if alias not in ini or alias in ('*', 'router'):
+        raise ValueError('Model nima lokalnega profila.')
+    data = dict(ini['*']) if '*' in ini else {}
+    data.update(dict(ini[alias]))
+    context = int(data['ctx-size'])
+    if data.get('fit', '').lower() in ('on', 'true', '1'):
+        context = min(context, int(data.get('fit-ctx', context)))
+    output = int(data.get('n-predict', 4096))
+    if not 0 < output < context:
+        raise ValueError('Neveljaven profil konteksta in odgovora.')
+    return {'context': context, 'output': output,
+            'temperature': float(data.get('temp', data.get('temperature', 0.8))),
+            'thinking': {'on': True, 'off': False, 'auto': None}.get(data.get('reasoning'), False)}
