@@ -204,7 +204,9 @@ def set_system_prompt(path: Path, prompt: str, *, expected_digest: str) -> dict:
         return load_settings(path)
 
 
-def profile(path: Path, alias: str) -> dict:
+def profile(path: Path, alias: str) -> dict | None:
+    if not path.exists():
+        return None
     ini = configparser.ConfigParser(interpolation=None)
     ini.read_string('[router]\n' + path.read_text())
     if alias not in ini or alias in ('*', 'router'):

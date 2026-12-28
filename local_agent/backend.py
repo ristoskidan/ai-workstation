@@ -70,8 +70,29 @@ class Backend:
             except httpx.TransportError:
                 await asyncio.sleep(1)
 
-    def limits(self, alias: str) -> dict:
+    def _get_sync_limits(self, alias: str) -> dict | None:
         return profile(Path(self.config['profiles']).expanduser(), alias)
+
+    async def get_limits(self, alias: str) -> dict:
+        sync_limits = self._get_sync_limits(alias)
+        if sync_limits is not None:
+            return sync_limits
+        
+        try:
+            response = await self._retry_response('GET', '/props', params={'model': alias})
+            if response.status_code != 200:
+                raise ApiError(f'API {alias} props: HTTP {response.status_code}.', response.status_code)
+            actual = response.json().get('default_generation_settings', {}).get('n_ctx')
+            if not isinstance(actual, int) or actual <= 0:
+                raise ValueError('API ne sporoča dejanskega n_ctx.')
+            return {
+                'context': actual,
+                'output': 4096,
+                'temperature': 0.8,
+                'thinking': False
+            }
+        except Exception as error:
+            raise ValueError(f'Ni mogoče pridobiti profil modela iz serverja: {error}') from error
 
     @staticmethod
     def _chat_payload(alias: str, messages: list, tools: list, thinking=False) -> dict:
@@ -82,7 +103,7 @@ class Backend:
         return payload
 
     async def budget(self, alias: str, messages: list, tools: list, *, enforce=True, output_tokens=None) -> dict:
-        limits = self.limits(alias)
+        limits = await self.get_limits(alias)
         if output_tokens is not None:
             limits['output'] = output_tokens
         counting_messages = list(messages)
@@ -166,7 +187,7 @@ class Backend:
 
     async def complete(self, alias: str, messages: list, tools: list, max_tokens: int | None = None,
                        progress=None, thinking=None, *, retry_transport=True):
-        limits = self.limits(alias)
+        limits = await self.get_limits(alias)
         if thinking is None:
             thinking = limits.get("thinking", False)
         payload = {
@@ -259,7 +280,7 @@ class Backend:
             except (ValueError, KeyError, TypeError):
                 ok = False
         result = {'model': alias, 'passed': ok, 'finish_reason': finish,
-                  'profile': self.limits(alias)}
+                  'profile': await self.get_limits(alias)}
         state = Path(self.config['state_dir']).expanduser()
         fingerprint = hashlib.sha256(alias.encode()).hexdigest()[:16]
         atomic_json(state / 'checks' / (fingerprint + '.json'), result)
